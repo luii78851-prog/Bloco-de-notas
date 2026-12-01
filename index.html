@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bloco de notas</title>
+<meta name="theme-color" content="#6d28d9">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Notas">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --desk:#e9e2d0; --ink:#2b2a33; --muted:#6b6650;
+  --paper:#fff0a0; --paper-edge:#e8d36a; --rule:#000;
+  --chip:#f7e27a; --chip-on:#2b2a33; --chip-on-ink:#fff0a0;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){ --desk:#2a2823; --muted:#b9b293; }
+}
+:root[data-theme="dark"]{ --desk:#2a2823; --muted:#b9b293; }
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+*{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--desk);color:var(--ink);font-family:'Libre Baskerville','Baskerville','Georgia','Times New Roman',serif}
+.app{max-width:760px;height:100%;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.tab{flex:0 0 auto;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid var(--paper-edge);background:var(--chip);color:var(--ink);font:inherit;font-size:17px;padding:6px 14px;border-radius:10px 10px 0 0;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--chip-on);color:var(--chip-on-ink);border-color:var(--chip-on)}
+.add{flex:0 0 auto;border:1px dashed var(--muted);background:transparent;color:var(--muted);font:inherit;font-size:20px;line-height:1;padding:4px 14px;border-radius:10px 10px 0 0;cursor:pointer}
+.add:hover{color:var(--ink);border-color:var(--ink)}
+.sheet{position:relative;flex:1;min-height:0;background:var(--paper);border:1px solid var(--paper-edge);border-radius:4px 12px 12px 4px;box-shadow:0 6px 18px rgba(0,0,0,.18);overflow:hidden;display:flex;flex-direction:column}
+textarea{flex:1;min-height:0;width:100%;resize:none;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:18px;line-height:32px;
+  padding:0 20px 0 24px;margin-top:72px;
+  background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,var(--rule) 31px,var(--rule) 32px);
+  background-attachment:local}
+textarea::placeholder{color:var(--muted);opacity:.8}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px 8px 24px;font-size:16px;color:var(--muted);border-top:1px solid var(--paper-edge);background:rgba(0,0,0,.04)}
+.bar button{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1px solid var(--muted);border-radius:8px;padding:4px 12px;cursor:pointer}
+.bar button:hover{background:rgba(0,0,0,.07)}
+.bar button.danger{border-color:#b33;color:#b33}
+.bar .acts{display:flex;gap:8px}
+:focus-visible{outline:2px solid #3462aa;outline-offset:2px}
+@media (max-width:480px){
+  .app{padding:10px}
+  textarea{font-size:17px;padding-left:18px}
+  .bar{padding-left:18px;flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="tabs" id="tabs" role="tablist" aria-label="Notas"></div>
+  <div class="sheet">
+    <textarea id="txt" placeholder="Escreva aqui…" spellcheck="false" aria-label="Texto da nota"></textarea>
+    <div class="bar">
+      <span id="count">0 palavras</span>
+      <span class="acts">
+        <button id="copy" type="button">Copiar</button>
+        <button id="del" type="button">Apagar nota</button>
+      </span>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var KEY='bloco-notas-v1';
+  var state={notes:[{id:1,text:''}],cur:1,next:2};
+  try{var s=localStorage.getItem(KEY);if(s){var p=JSON.parse(s);if(p&&p.notes&&p.notes.length)state=p;}}catch(e){}
+  var tabs=document.getElementById('tabs'),txt=document.getElementById('txt'),
+      count=document.getElementById('count'),del=document.getElementById('del'),copy=document.getElementById('copy');
+  var armed=false,timer=null;
+
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+  function cur(){for(var i=0;i<state.notes.length;i++)if(state.notes[i].id===state.cur)return state.notes[i];return state.notes[0];}
+  function label(n,i){var t=(n.text||'').trim().split('\n')[0];return t?t.slice(0,22):'Nota '+(i+1);}
+  function updCount(){
+    var t=txt.value.trim(),w=t?t.split(/\s+/).length:0;
+    count.textContent=w+(w===1?' palavra':' palavras')+' · '+txt.value.length+' caracteres';
+  }
+  function disarm(){armed=false;del.textContent='Apagar nota';del.classList.remove('danger');}
+  function renderTabs(){
+    tabs.innerHTML='';
+    state.notes.forEach(function(n,i){
+      var b=document.createElement('button');
+      b.className='tab';b.type='button';b.setAttribute('role','tab');
+      b.setAttribute('aria-selected',n.id===state.cur);
+      b.textContent=label(n,i);
+      b.onclick=function(){state.cur=n.id;save();disarm();load();};
+      tabs.appendChild(b);
+    });
+    var a=document.createElement('button');
+    a.className='add';a.type='button';a.textContent='+';a.setAttribute('aria-label','Nova nota');
+    a.onclick=function(){var n={id:state.next++,text:''};state.notes.push(n);state.cur=n.id;save();disarm();load();txt.focus();};
+    tabs.appendChild(a);
+  }
+  function load(){txt.value=cur().text;updCount();renderTabs();}
+
+  txt.addEventListener('input',function(){
+    cur().text=txt.value;updCount();
+    clearTimeout(timer);timer=setTimeout(function(){save();renderTabs();},300);
+  });
+  del.onclick=function(){
+    if(!armed){armed=true;del.textContent='Confirmar?';del.classList.add('danger');setTimeout(disarm,3000);return;}
+    var id=cur().id;
+    state.notes=state.notes.filter(function(n){return n.id!==id;});
+    if(!state.notes.length)state.notes.push({id:state.next++,text:''});
+    state.cur=state.notes[0].id;save();disarm();load();
+  };
+  copy.onclick=function(){
+    var done=function(){copy.textContent='Copiado';setTimeout(function(){copy.textContent='Copiar';},1500);};
+    try{navigator.clipboard.writeText(txt.value).then(done,function(){txt.select();document.execCommand('copy');done();});}
+    catch(e){txt.select();try{document.execCommand('copy');done();}catch(_){}}
+  };
+  load();
+})();
+</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
+</script>
+</body>
+</html>
